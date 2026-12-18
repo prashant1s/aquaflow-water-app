@@ -524,7 +524,7 @@ function Workspace({member, leave}: {member: Member | null; leave: () => void}) 
         </div>
         <button className="profile-mini" onClick={() => { setMenuOpen(false); setProfileOpen(true); }}>
           <span className="avatar">{person.slice(0,2).toUpperCase()}</span>
-          <span><strong>{person}</strong><small>{roleMeta[role].subtitle}</small></span>
+          <span><strong>{person}</strong><small>{member ? roleMeta[role].subtitle : "Offline demo"}</small></span>
           <MoreHorizontal size={18} />
         </button>
       </aside>
@@ -599,7 +599,7 @@ function Workspace({member, leave}: {member: Member | null; leave: () => void}) 
 
         <nav className="mobile-nav" aria-label="Mobile navigation">
           {nav.slice(0, 4).map((item) => (
-            <button key={item.screen} className={cx(screen === item.screen && "active")} onClick={() => changeScreen(item.screen)}><item.icon size={20} /><span>{item.label.split(" ")[0]}</span></button>
+            <button key={item.screen} className={cx(screen === item.screen && "active")} onClick={() => changeScreen(item.screen)}><item.icon size={20} /><span>{{home:role === "admin" ? "Dashboard" : "Home", shop:"Shop", orders:"Orders", service:"Service", dealers:"Dealers", automation:"AI"}[item.screen]}</span></button>
           ))}
         </nav>
       </main>

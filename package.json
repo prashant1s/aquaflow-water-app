@@ -10,7 +10,7 @@
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
-    "android:apk": "npm run android:sync && cd android && .\\gradlew.bat assembleDebug && cd .. && node scripts/copy-apk.mjs",
+    "android:apk": "npm run android:sync && node scripts/build-apk.mjs",
     "automation:init": "node scripts/init-integrations.mjs",
     "automation:check": "node scripts/check-integrations.mjs",
     "automation:up": "docker compose --env-file automation/.env -f automation/docker-compose.yml up -d",

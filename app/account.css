@@ -60,6 +60,7 @@
 .app-shell .service-column .small-action {font-size:.72rem}
 button:disabled {cursor:default}
 @media(max-width:660px){
+  .app-shell .sidebar:not(.sidebar-open) {box-shadow:none}
   .account-trigger {display:none}
   .access-page {padding:14px}
   .access-card {border-radius:22px}
