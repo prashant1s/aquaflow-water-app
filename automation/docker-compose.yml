@@ -1,0 +1,31 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.6.5
+    container_name: aquaflow-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-Asia/Kolkata}
+      TZ: ${TZ:-Asia/Kolkata}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.8-flash}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_UPLOAD_PRESET: ${CLOUDINARY_UPLOAD_PRESET}
+      BUFFER_API_KEY: ${BUFFER_API_KEY}
+      BUFFER_ORGANIZATION_ID: ${BUFFER_ORGANIZATION_ID}
+      BUFFER_CHANNEL_ID: ${BUFFER_CHANNEL_ID}
+      GOOGLE_SHEET_ID: ${GOOGLE_SHEET_ID}
+    volumes:
+      - aquaflow_n8n_data:/home/node/.n8n
+      - ./n8n-aquaflow-instagram.json:/files/n8n-aquaflow-instagram.json:ro
+
+volumes:
+  aquaflow_n8n_data:

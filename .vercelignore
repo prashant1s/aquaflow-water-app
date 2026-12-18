@@ -1,0 +1,16 @@
+android/
+automation/
+functions/
+scripts/
+docs/
+release/
+.env*
+*.log
+.git/
+.firebase/
+.firebaserc
+ai.md
+out/
+.next/
+node_modules/
+*.tsbuildinfo

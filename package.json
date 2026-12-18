@@ -1,0 +1,46 @@
+{
+  "name": "aquaflow-water-commerce",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "tsc --noEmit",
+    "android:add": "cap add android",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android",
+    "android:apk": "npm run android:sync && cd android && .\\gradlew.bat assembleDebug && cd .. && node scripts/copy-apk.mjs",
+    "automation:init": "node scripts/init-integrations.mjs",
+    "automation:check": "node scripts/check-integrations.mjs",
+    "automation:up": "docker compose --env-file automation/.env -f automation/docker-compose.yml up -d",
+    "automation:down": "docker compose --env-file automation/.env -f automation/docker-compose.yml down",
+    "automation:logs": "docker compose --env-file automation/.env -f automation/docker-compose.yml logs -f n8n",
+    "automation:import": "docker compose --env-file automation/.env -f automation/docker-compose.yml exec -T n8n node --input-type=module - < scripts/import-automation.mjs",
+    "automation:test-upload": "docker compose --env-file automation/.env -f automation/docker-compose.yml exec -T n8n node --input-type=module - < scripts/test-buffer-upload.mjs",
+    "automation:instagram": "node scripts/configure-instagram.mjs",
+    "automation:buffer": "node scripts/configure-buffer.mjs",
+    "firebase:check": "npm --prefix functions run check",
+    "firebase:build": "npm --prefix functions run build"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/geolocation": "^8.2.6",
+    "@capacitor/push-notifications": "8.1.3",
+    "firebase": "13.5.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.93.0",
+    "next": "^16.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function admin() { return signedIn() && profile().role == "admin"; }
+    function validName(s) { return s is string && s.size() > 0 && s.size() <= 80; }
+    function validContact(d) {
+      return validName(d.name) && d.phone is string && d.phone.size() <= 18
+        && d.address is string && d.address.size() <= 180;
+    }
+    function fresh(d) { return d.createdAt == request.time && d.updatedAt == request.time; }
+    function statusChange() {
+      return admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+    }
+    function validLine(line, wholesale) {
+      let qty = line.quantity;
+      return line.keys().hasOnly(['productId','quantity'])
+        && line.productId.matches('^((pur|fil)-([1-9]|10)|(dis|pum|spa|acc)-[1-8])$')
+        && qty is int && qty >= 1 && qty <= 100 && (!wholesale || qty % 5 == 0);
+    }
+    function validItem(items, i, wholesale) {
+      return i >= items.size() || validLine(items[i], wholesale);
+    }
+    function validCart(items, wholesale) {
+      return items is list && items.size() >= 1 && items.size() <= 12
+        && validItem(items, 0, wholesale) && validItem(items, 1, wholesale) && validItem(items, 2, wholesale)
+        && validItem(items, 3, wholesale) && validItem(items, 4, wholesale) && validItem(items, 5, wholesale)
+        && validItem(items, 6, wholesale) && validItem(items, 7, wholesale) && validItem(items, 8, wholesale)
+        && validItem(items, 9, wholesale) && validItem(items, 10, wholesale) && validItem(items, 11, wholesale);
+    }
+    function validPin(pin) {
+      return pin == null || (pin is map && pin.keys().hasOnly(['lat','lng']) && pin.lat is number && pin.lng is number
+        && pin.lat >= -90 && pin.lat <= 90 && pin.lng >= -180 && pin.lng <= 180);
+    }
+    match /users/{uid} {
+      allow read: if owner(uid) || admin();
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['name','email','role','phone','address','createdAt','updatedAt','dealerStatus'])
+        && request.resource.data.role == 'customer' && validContact(request.resource.data)
+        && request.resource.data.email == request.auth.token.email && fresh(request.resource.data)
+        && request.resource.data.get('dealerStatus', 'Pending') == 'Pending';
+      allow update: if (owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone','address','updatedAt'])
+          && validContact(request.resource.data) && request.resource.data.updatedAt == request.time)
+        || (admin() && resource.data.role != "admin" && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','dealerStatus','updatedAt'])
+          && request.resource.data.role in ['customer','dealer']
+          && request.resource.data.dealerStatus in ['Approved','Rejected']
+          && (request.resource.data.role == 'dealer') == (request.resource.data.dealerStatus == 'Approved')
+          && getAfter(/databases/$(database)/documents/dealers/$(uid)).data.status == request.resource.data.dealerStatus);
+      match /devices/{deviceId} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.keys().hasOnly(['token','platform','enabled','updatedAt'])
+          && request.resource.data.token is string && request.resource.data.token.size() <= 4096
+          && request.resource.data.platform in ['android','ios'] && request.resource.data.updatedAt == request.time;
+      }
+    }
+    match /dealers/{uid} {
+      allow read: if owner(uid) || admin();
+      allow create: if owner(uid) && request.resource.data.userId == uid
+        && request.resource.data.keys().hasOnly(['userId','name','city','phone','status','createdAt','updatedAt'])
+        && request.resource.data.status == 'Pending' && fresh(request.resource.data)
+        && validName(request.resource.data.name) && validName(request.resource.data.city)
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 18
+        && getAfter(/databases/$(database)/documents/users/$(uid)).data.dealerStatus == 'Pending';
+      allow update: if statusChange() && resource.data.status == 'Pending'
+        && request.resource.data.status in ['Approved','Rejected']
+        && getAfter(/databases/$(database)/documents/users/$(uid)).data.dealerStatus == request.resource.data.status;
+    }
+    match /orders/{id} {
+      allow read: if owner(resource.data.userId) || admin();
+      // Only unpaid orders can come from a client. Totals are derived from catalog SKUs.
+      allow create: if id.matches('^AQ-[A-Za-z0-9]{12}$') && owner(request.resource.data.userId)
+        && request.resource.data.keys().hasOnly(['userId','customer','items','address','pin','kind','status','paymentStatus','createdAt','updatedAt'])
+        && request.resource.data.paymentStatus == 'due' && request.resource.data.status == 'New'
+        && request.resource.data.customer == profile().name && fresh(request.resource.data)
+        && request.resource.data.address is string && request.resource.data.address.size() > 0 && request.resource.data.address.size() <= 180
+        && validPin(request.resource.data.pin)
+        && ((profile().role == "dealer" && request.resource.data.kind == "Dealer")
+          || (profile().role == "customer" && request.resource.data.kind == "Retail"))
+        && validCart(request.resource.data.items, request.resource.data.kind == 'Dealer');
+      allow update: if statusChange() && request.resource.data.status in ['Confirmed','Packed','Out for delivery','Delivered'];
+    }
+    match /serviceTickets/{id} {
+      allow read: if owner(resource.data.userId) || admin();
+      allow create: if owner(request.resource.data.userId) && fresh(request.resource.data)
+        && request.resource.data.keys().hasOnly(['userId','customer','device','issue','slot','status','createdAt','updatedAt'])
+        && request.resource.data.customer == profile().name && request.resource.data.status == 'Scheduled'
+        && validName(request.resource.data.device) && validName(request.resource.data.issue) && validName(request.resource.data.slot);
+      allow update: if statusChange() && request.resource.data.status in ['In progress','Completed'];
+    }
+    match /products/{id} { allow read: if true; allow write: if admin(); }
+    match /notifications/{id} { allow read: if owner(resource.data.userId) || admin(); allow write: if admin(); }
+    // All other paths including payment intents are server-only.
+  }
+}

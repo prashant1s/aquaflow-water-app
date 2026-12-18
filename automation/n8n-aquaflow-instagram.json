@@ -1,0 +1,462 @@
+{
+  "id": "C4A2ByoyJiUWtq5F",
+  "name": "AquaFlow - Daily AI Instagram Post",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AquaFlow daily social automation\n\n1. Select the first queued product without an existing post ID.\n2. Generate a caption and a square product image.\n3. Upload the file directly to Buffer and request Instagram delivery.\n4. Record posted, submitted or review in the same sheet row.\n\n**Manual execution can publish a real post.** For an offline check, run `npm run automation:test-upload`.",
+        "height": 300,
+        "width": 560,
+        "color": 5
+      },
+      "id": "b732e89a-dbe5-4f70-a4cf-93fb19dc0010",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1080, -300]
+    },
+    {
+      "parameters": {},
+      "id": "d55d7e91-a4db-44a5-aa73-1f51bf760011",
+      "name": "Test manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-1040, 220]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "b14839ef-6c47-4d96-ae2f-d00588220012",
+      "name": "Every day at 8 AM IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1040, 40]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Products"
+        },
+        "options": {}
+      },
+      "id": "7efb7e2d-61c6-4aa8-a4ea-0ad4dc410013",
+      "name": "Read product queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [-800, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json);\nconst product = rows.find(row => String(row.status || '').trim().toLowerCase() === 'queued' && !row.instagram_media_id && !row.posted_at);\nif (!product) return [];\nconst id = product.id || product.col_1;\nif (!id) throw new Error('The queued row has no product ID in the id/col_1 column.');\nconst row_number = Number(product.row_number);\nif (!Number.isInteger(row_number) || row_number < 2) throw new Error('The queued product has no valid Google Sheets row number.');\nreturn [{ json: { ...product, id, row_number } }];"
+      },
+      "id": "dc67ae38-a9a7-4bca-a3c1-784be2070014",
+      "name": "Pick next queued product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-560, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ model: $env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash', input: `Write one polished Instagram caption for AquaFlow, an Indian water purification brand. Product: ${$json.name}. Category: ${$json.category}. Price: INR ${$json.price}. Main benefit: ${$json.feature}. Use a confident, trustworthy tone, one short call to action, 4 relevant hashtags, and at most 90 words. Return only the final caption.` }) }}",
+        "options": {}
+      },
+      "id": "e526cf25-7057-40bc-8d1b-cc9ff3170015",
+      "name": "Generate caption with Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [-320, 120],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst product = $('Pick next queued product').first().json;\nconst caption = (response.steps || [])\n  .filter((step) => step.type === 'model_output')\n  .flatMap((step) => step.content || [])\n  .filter((part) => part.type === 'text')\n  .map((part) => part.text)\n  .join('\\n')\n  .trim();\nif (!caption) throw new Error('Gemini returned no caption text.');\nreturn [{ json: { ...product, caption } }];"
+      },
+      "id": "a70e3791-57db-479b-a3d8-64aa01ef0016",
+      "name": "Prepare caption",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-80, 120]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://image.pollinations.ai/prompt/' + encodeURIComponent($json.image_prompt + '. Create a polished square Instagram product advertisement with no typography, no watermark, and no invented brand logo.') + '?width=768&height=768&nologo=true&seed=' + $now.toFormat('yyyyLLdd') }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "c839641c-e48e-4a73-bf5a-3ea08fdd0017",
+      "name": "Generate image with Pollinations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [160, 120],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 45000
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nif (!item.binary?.data) throw new Error('The image download did not return a file in binary.data.');\nconst bytes = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst jpeg = bytes.length > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;\nconst png = bytes.length > 24 && bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && bytes.subarray(-8, -4).toString() === 'IEND';\nif (!jpeg && !png) throw new Error('Pollinations did not return a complete JPEG or PNG. Nothing was uploaded.');\nconst product = $('Prepare caption').first().json;\nconst safeId = String(product.id).replace(/[^a-zA-Z0-9_-]/g, '-');\nconst uploadName = 'aquaflow-' + safeId + (jpeg ? '.jpg' : '.png');\nreturn [{ json: { ...product, uploadName, uploadBytes: bytes.length }, binary: item.binary }];"
+      },
+      "id": "f243950b-ac72-4579-99e2-e30fb48c0018",
+      "name": "Validate generated image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://uploads.buffer.com/uploads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.BUFFER_API_KEY }}"
+            },
+            {
+              "name": "Tus-Resumable",
+              "value": "1.0.0"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/offset+octet-stream"
+            },
+            {
+              "name": "Upload-Length",
+              "value": "={{ String($json.uploadBytes) }}"
+            },
+            {
+              "name": "Upload-Metadata",
+              "value": "={{ 'filename ' + $json.uploadName.base64Encode() + ',organizationId ' + $env.BUFFER_ORGANIZATION_ID.base64Encode() }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 90000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "96fc3f7d-6728-428b-9a44-ea3408f80020",
+      "name": "Upload image to Buffer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [640, 120],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const asset = $input.first().json;\nif (!asset.id || asset.status !== 'ready' || asset.type !== 'image') throw new Error('Buffer did not return a ready image. Check the upload response before publishing.');\nreturn [{ json: asset }];"
+      },
+      "id": "24f09ef2-04d1-4520-9fe7-f21cb7f10021",
+      "name": "Validate Buffer asset",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.buffer.com",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.BUFFER_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ query: 'mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id status sentAt } } ... on MutationError { message } } }', variables: { input: { text: $('Prepare caption').first().json.caption, channelId: $env.BUFFER_CHANNEL_ID, schedulingType: 'automatic', mode: 'shareNow', assets: [{ image: { id: $json.id } }], metadata: { instagram: { type: 'post', shouldShareToFeed: true } } } } }) }}",
+        "options": {}
+      },
+      "id": "cd1309ad-89ea-4fef-afca-f639c1060022",
+      "name": "Publish through Buffer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [1120, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst submission = $('Publish through Buffer').first().json;\nconst result = submission.data?.createPost;\nif (submission.errors?.length) throw new Error(submission.errors.map(e => e.message).join('; '));\nif (result?.message) throw new Error('Buffer rejected the post: ' + result.message);\nconst created = result?.post;\nif (!created?.id) throw new Error('No post ID returned. Check Buffer before retrying.');\nconst latest = response.data?.post;\nif (latest && latest.id !== created.id) throw new Error('Unexpected Buffer post ID.');\nconst post = latest || created;\nconst pending = ['sending', 'scheduled'].includes(post.status);\nconst status = post.status === 'sent' ? 'posted' : pending ? 'submitted' : 'review';\nreturn [{ json: { id: created.id, status, postedAt: status === 'posted' ? (post.sentAt || new Date().toISOString()) : '', pollAgain: pending && $runIndex < 6, bufferStatus: post.status } }];"
+      },
+      "id": "49c2ef67-29db-4e54-b87a-e7ae240e0024",
+      "name": "Validate Buffer publish",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "40fc7399-87e0-4acb-9864-c8887a44fb75",
+              "leftValue": "={{ $json.pollAgain }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0ce6a853-f74a-4f25-9938-d2de633c525f",
+      "name": "Waiting for Instagram?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "16394c80-3384-4cee-9c86-5807dd44ca82",
+      "name": "Wait for delivery",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        -160
+      ],
+      "webhookId": "bdff4cef-69f1-4b75-ba2e-2287437a5266"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.buffer.com",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.BUFFER_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ query: 'query Delivery($id: PostId!) { post(input: { id: $id }) { id status sentAt } }', variables: { id: $json.id } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "d1a0eb17-f7bd-431e-ac96-c3992f90ea60",
+      "name": "Read Buffer status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        -160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Products"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Pick next queued product').first().json.row_number }}",
+            "status": "={{ $json.status }}",
+            "instagram_media_id": "={{ $json.id }}",
+            "posted_at": "={{ $json.postedAt }}"
+          },
+          "matchingColumns": ["row_number"],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "instagram_media_id",
+              "displayName": "instagram_media_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "99669bde-c73a-4bc4-95cd-46357dfc0023",
+      "name": "Record Buffer result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [1840, 120],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Test manually": {
+      "main": [[{"node": "Read product queue", "type": "main", "index": 0}]]
+    },
+    "Every day at 8 AM IST": {
+      "main": [[{"node": "Read product queue", "type": "main", "index": 0}]]
+    },
+    "Read product queue": {
+      "main": [[{"node": "Pick next queued product", "type": "main", "index": 0}]]
+    },
+    "Pick next queued product": {
+      "main": [[{"node": "Generate caption with Gemini", "type": "main", "index": 0}]]
+    },
+    "Generate caption with Gemini": {
+      "main": [[{"node": "Prepare caption", "type": "main", "index": 0}]]
+    },
+    "Prepare caption": {
+      "main": [[{"node": "Generate image with Pollinations", "type": "main", "index": 0}]]
+    },
+    "Generate image with Pollinations": {
+      "main": [[{"node": "Validate generated image", "type": "main", "index": 0}]]
+    },
+    "Validate generated image": {
+      "main": [[{"node": "Upload image to Buffer", "type": "main", "index": 0}]]
+    },
+    "Upload image to Buffer": {
+      "main": [[{"node": "Validate Buffer asset", "type": "main", "index": 0}]]
+    },
+    "Validate Buffer asset": {
+      "main": [[{"node": "Publish through Buffer", "type": "main", "index": 0}]]
+    },
+    "Publish through Buffer": {
+      "main": [[{"node": "Validate Buffer publish", "type": "main", "index": 0}]]
+    },
+    "Validate Buffer publish": {
+      "main": [[{"node": "Waiting for Instagram?", "type": "main", "index": 0}]]
+    },
+    "Waiting for Instagram?": {
+      "main": [
+        [{"node": "Wait for delivery", "type": "main", "index": 0}],
+        [{"node": "Record Buffer result", "type": "main", "index": 0}]
+      ]
+    },
+    "Wait for delivery": {
+      "main": [[{"node": "Read Buffer status", "type": "main", "index": 0}]]
+    },
+    "Read Buffer status": {
+      "main": [[{"node": "Validate Buffer publish", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true
+  },
+  "versionId": "1b81016b-791b-47d2-a180-3c2a6478a01f",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
